@@ -122,6 +122,12 @@ def _cnpj_alternativo_bb(cnpj: str) -> str | None:
     return None
 
 
+def _resumo_erro_bb(erro: str | None) -> str:
+    """Resume a mensagem do BB para o log: 'ERRO=0032-(C110/032) Dados não localizados p/ conta…' -> 'código 0032'."""
+    m = re.search(r"ERRO=(\d+)", erro or "")
+    return f"código {m.group(1)}" if m else (erro or "dados inválidos")
+
+
 def _tentar_resgate_bb(nav, conta_judicial: str, cnpj: str, data_alvara: str) -> str | None:
     """Uma tentativa de consulta de resgate no BB. Retorna mensagem de erro, se houver."""
     data_inicio = datetime.strptime(data_alvara, "%d/%m/%Y")
@@ -137,7 +143,7 @@ def _tentar_resgate_bb(nav, conta_judicial: str, cnpj: str, data_alvara: str) ->
 
     if not nav.verifica_existe('//*[@id="tblResgate"]/tbody/tr/td[1]/input', timeout=8):
         mensagem = _capturar_mensagem_erro_bb(nav)
-        return mensagem or "dados invalidos"
+        return mensagem or "dados inválidos"
     return None
 
 
@@ -167,7 +173,7 @@ def baixar_comprovante_bb(dados_oficio: dict) -> Path:
 
         erro = _tentar_resgate_bb(nav, conta_judicial, cnpj, data_alvara)
         if erro:
-            log.warning(f"BB não retornou resgate para conta {conta_judicial}: {erro}")
+            log.warning(f"BB não retornou resgate para a conta judicial {conta_judicial} ({_resumo_erro_bb(erro)})")
 
             data_fallback = _buscar_data_pagamento_por_conta(conta_judicial)
             data_fallback = data_fallback if data_fallback != data_alvara else None
@@ -192,7 +198,7 @@ def baixar_comprovante_bb(dados_oficio: dict) -> Path:
 
             if erro:
                 raise ErroDadosNaoLocalizadosBB(
-                    f"BB não localizou dados para a conta {conta_judicial}: {erro}"
+                    f"BB não localizou dados da conta judicial {conta_judicial} ({_resumo_erro_bb(erro)})"
                 )
 
         nav.clicar('//*[@id="tblResgate"]/tbody/tr/td[1]/input')
@@ -214,10 +220,11 @@ def baixar_comprovante_bb(dados_oficio: dict) -> Path:
     except Exception as e:
         raise ErroBB(f"Erro durante navegação no site do BB: {mensagem_curta(e)}") from e
     finally:
-        try:
-            nav.driver.quit()
-        except Exception as e:
-            log.warning(f"Erro ao fechar driver BB: {e}")
+        if getattr(nav, "driver", None) is not None:
+            try:
+                nav.driver.quit()
+            except Exception as e:
+                log.warning(f"Erro ao fechar driver BB: {e}")
 
 
 def consultar_conta_judicial(lista_dados: list[dict], contas: Iterable[str]) -> dict | None:
@@ -240,7 +247,11 @@ def consultar_conta_judicial(lista_dados: list[dict], contas: Iterable[str]) -> 
         except (ErroBB, ErroDownload, ErroValidacao) as e:
             if navegador_perdido(e):
                 raise
-            log.warning(f"Erro ao obter comprovante para conta {conta_judicial}: {mensagem_curta(e)}")
+            motivo = mensagem_curta(e)
+            if str(conta_judicial) in motivo:
+                log.warning(f"Comprovante não obtido: {motivo}")
+            else:
+                log.warning(f"Comprovante não obtido para a conta judicial {conta_judicial}: {motivo}")
             continue
 
         texto_comprovante = extrair_texto_pdf(str(caminho_comprovante))
@@ -484,7 +495,11 @@ def encontrar_dados_em_anexos(
         except (ErroSEI, ErroExtracao) as e:
             if navegador_perdido(e):
                 raise
-            log.warning(f"  [{nome_doc}] Pulando ({mensagem_curta(e)}).")
+            motivo = mensagem_curta(e)
+            if f"[{nome_doc}]" in motivo:
+                log.warning(f"  Pulando {motivo}")
+            else:
+                log.warning(f"  [{nome_doc}] Pulando ({motivo}).")
             continue
 
         dados = extrair_dados(texto_pdf)
@@ -526,7 +541,7 @@ def encontrar_dados_em_anexos(
 
 def extrair_dados_comprovante_do_processo(sei: SEI, nome_comprovante: str, contas: Iterable[str]) -> dict | None:
     """Quando o comprovante já existe no processo, extrai diretamente."""
-    log.info(f"Comprovante ja presente no processo ('{nome_comprovante}'). Extraindo...")
+    log.info(f"Comprovante já presente no processo ('{nome_comprovante}'). Extraindo...")
     texto_pdf = baixar_e_extrair_texto(sei, nome_comprovante)
     return ExtratorComprovante.extrair(texto_pdf, contas)
 
@@ -594,4 +609,4 @@ def mapear_estado_documentos(sei: SEI, processo: str) -> dict:
             "acessivel": True,
         }
     except Exception as e:
-        raise ErroSEI(f"Erro ao mapear documentos da árvore: {e}") from e
+        raise ErroSEI(f"Não foi possível mapear os documentos da árvore: {e}") from e

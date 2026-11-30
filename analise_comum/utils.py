@@ -58,7 +58,9 @@ def sei_fora_da_tela_de_trabalho(sei) -> bool:
 def mensagem_curta(e: Exception) -> str:
     """Reduz uma exceção a uma única linha."""
     primeira_linha = str(e).strip().splitlines()[0] if str(e).strip() else type(e).__name__
-    return primeira_linha.removeprefix("Message: ").rstrip()
+    # o Selenium costuma gerar só "Message:" (sem texto): nesse caso mostra o tipo da exceção, em vez de uma mensagem vazia
+    texto = re.sub(r"^Message:\s*", "", primeira_linha).rstrip()
+    return texto or type(e).__name__
 
 
 def buscar_regex(texto: str, padrao: str, grupo: int = 1, flags: int = re.IGNORECASE) -> str | None:

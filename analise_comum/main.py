@@ -116,7 +116,7 @@ def executar(
     try:
         credenciais = json.loads(sys.stdin.readline())
     except (json.JSONDecodeError, OSError) as e:
-        log.error(f"Erro critico ao ler credenciais de entrada: {e}", exc_info=True)
+        log.error(f"Erro crítico ao ler credenciais de entrada: {e}", exc_info=True)
         sys.exit(5)
 
     sei_user = credenciais.get("sei_user")

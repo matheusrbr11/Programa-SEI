@@ -81,7 +81,7 @@ def _logar_erro_lote(processo: str, i: int, total: int, e: Exception, acao: str,
     if isinstance(e, ErroProcesso):
         log.warning(f"[{i}/{total}] {processo} erro na {acao}: {msg}", exc_info=True)
     else:
-        log.error(f"[{i}/{total}] {processo} erro INESPERADO na {acao}: {msg}", exc_info=True)
+        log.error(f"[{i}/{total}] {processo} erro inesperado na {acao}: {msg}", exc_info=True)
     return False
 
 
@@ -351,7 +351,7 @@ class Fluxo:
         try:
             incluido = sei.incluir_processo_bloco(BLOCO_ASSINATURA)
         except Exception as e:
-            raise ErroSEI(f"Erro ao incluir processo no bloco de assinatura: {e}")
+            raise ErroSEI(f"Não foi possível incluir o processo no bloco de assinatura: {e}")
         if not incluido:
             raise ErroSEI(f"Bloco de assinatura '{BLOCO_ASSINATURA}' não encontrado no SEI.")
 
@@ -560,7 +560,7 @@ class Fluxo:
 
                     except Exception as e:
                         navegador_morto = navegador_perdido(e) or not sessao_siafe_viva(siafe)
-                        _logar_erro_lote(processo, progresso_base, total, e, "download de GR")
+                        _logar_erro_lote(processo, progresso_base, total, e, "obtenção da GR")
                         if navegador_morto:
                             return {
                                 "sucesso": False, "motivo": "navegador_perdido",
@@ -660,7 +660,7 @@ class Fluxo:
                     existente = self.repo.buscar_por_numero(processo)
                     status_existente = existente.get("status") if existente else None
                     if status_existente in ("dados_coletados", "concluido"):
-                        log.info(f"[{i}/{total}] {processo} ja possui dados coletados/concluido. Pulando.")
+                        log.info(f"[{i}/{total}] {processo} já possui dados coletados/concluídos. Pulando.")
                         estatisticas["ja_prontos"] += 1
                         print(f"__PROGRESSO__:{i}:{total}", flush=True)
                         continue
@@ -673,7 +673,7 @@ class Fluxo:
                         print(f"__PROGRESSO__:{i}:{total}", flush=True)
                         continue
                     if status_existente == "aguardando_gr":
-                        log.info(f"[{i}/{total}] {processo} ja aguardando GR de execucao anterior. Pulando remapeamento.")
+                        log.info(f"[{i}/{total}] {processo} já aguarda GR de execução anterior. Pulando remapeamento.")
                         estatisticas["aguardando_gr"] += 1
                         print(f"__PROGRESSO__:{i}:{total}", flush=True)
                         continue
@@ -707,7 +707,7 @@ class Fluxo:
         except ErroLoginSEI:
             return {"sucesso": False, "motivo": "falha_login_sei", "estatisticas": estatisticas}
         except Exception as e:
-            log.error(f"[ETAPA 1] Erro critico: {mensagem_curta(e)}", exc_info=True)
+            log.error(f"[ETAPA 1] Erro crítico: {mensagem_curta(e)}", exc_info=True)
             return {"sucesso": False, "motivo": "erro_critico", "estatisticas": estatisticas, "erro": str(e)}
         finally:
             try:
@@ -768,7 +768,7 @@ class Fluxo:
             estatisticas["total"] = total
 
             if not pendentes:
-                log.info("[ETAPA 2] Nenhum processo pendente de finalizacao.")
+                log.info("[ETAPA 2] Nenhum processo pendente de finalização.")
                 return {"sucesso": True, "motivo": "vazio", "estatisticas": estatisticas}
 
             processos_no_marcador = None
@@ -777,7 +777,7 @@ class Fluxo:
                 processos_marcador = sei.visualizar_processos_por_marcador(marcador_filtro)
                 processos_no_marcador = {p["processo"] for p in processos_marcador} # a visualização já é só do marcador
 
-            log.info(f"[ETAPA 2] {total} processo(s) pendente(s) de finalizacao")
+            log.info(f"[ETAPA 2] {total} processo(s) pendente(s) de finalização")
 
             for i, reg in enumerate(pendentes, start=1):
                 processo = reg["processo"]
@@ -810,7 +810,7 @@ class Fluxo:
                         self._registrar_pendencia(processo, "despacho", "formatação do despacho não confirmada", estatisticas)
                     else:
                         self._registrar_pendencia(processo, "finalizacao", mensagem_curta(e), estatisticas)
-                    navegador_com_perda = _logar_erro_lote(processo, i, total, e, "finalizacao", sei=sei)
+                    navegador_com_perda = _logar_erro_lote(processo, i, total, e, "finalização", sei=sei)
                     if not navegador_com_perda:
                         sessao_perdida = not _reautenticar_sei_se_preciso(sei, sei_user, sei_pass, orgao_sei)
                 finally:
@@ -832,7 +832,7 @@ class Fluxo:
         except ErroLoginSEI:
             return {"sucesso": False, "motivo": "falha_login_sei", "estatisticas": estatisticas}
         except Exception as e:
-            log.error(f"[ETAPA 2] Erro critico: {mensagem_curta(e)}", exc_info=True)
+            log.error(f"[ETAPA 2] Erro crítico: {mensagem_curta(e)}", exc_info=True)
             return {"sucesso": False, "motivo": "erro_critico", "estatisticas": estatisticas, "erro": str(e)}
         finally:
             try:
