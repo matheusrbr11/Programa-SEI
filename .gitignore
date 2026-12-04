@@ -7,3 +7,4 @@ config.json
 .claude/*
 *.db
 homologacao/
+.vscode/

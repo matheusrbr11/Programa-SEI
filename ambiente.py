@@ -4,9 +4,10 @@ Lido pela interface (main.py) e pelo analise_comum.
 """
 
 from pathlib import Path
+import os
 
 # Mesma numeração de versaoSei/versaoSiafe da jupiter: 1=Produção, 3=Homologação.
-VERSAO_SEI = 1
+VERSAO_SEI = 3 if os.environ.get("ARGOS_AMBIENTE", "").strip().lower() == "homologacao" else 1
 HOMOLOGACAO = VERSAO_SEI == 3
 NOME_AMBIENTE = "Homologação" if HOMOLOGACAO else "Produção"
 

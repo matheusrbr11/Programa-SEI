@@ -171,6 +171,14 @@ pip install -r requirements.txt
 python main.py
 ```
 
+O programa roda em **Produção** por padrão; os usuários não configuram nada. Para testar em **Homologação** (SEI de homologação, bloco de assinatura de teste e logs, GRs e bancos em `homologacao/`), defina a variável `ARGOS_AMBIENTE` só no terminal em que for rodar:
+
+```powershell
+$env:ARGOS_AMBIENTE = "homologacao"; python main.py
+```
+
+A variável vale até fechar o terminal, e a janela mostra **HOMOLOGAÇÃO** no título. Antes da primeira vez, copie o `hermes.db` da produção para `homologacao/base de dados/`. Não troque `VERSAO_SEI` no `ambiente.py`: o `exe.py` roda o `main.py` direto da pasta compartilhada, e o que for copiado para lá vale para todo mundo.
+
 ---
 
 ## 📁 Estrutura de Arquivos
@@ -184,7 +192,7 @@ Programa SEI/
 ├── run_processar_dj.py      # Subprocesso da modalidade Depósito Judicial
 ├── config.example.json      # Modelo de configuração
 │
-├── ambiente.py              # Produção/Homologação e caminhos que dependem dele
+├── ambiente.py              # Produção/Homologação (variável ARGOS_AMBIENTE) e caminhos que dependem dele
 ├── migrar_tabela_processos.py  # Migração única das tabelas antigas do hermes.db para o argos.db
 │
 ├── analise_comum/           # Todo o código dos fluxos

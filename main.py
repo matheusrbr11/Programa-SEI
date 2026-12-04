@@ -16,7 +16,7 @@ import os
 
 from eop_ui import AppConfig, BaseApp
 from jupiter import configurar_log, Siafe, GraphAPI
-from ambiente import PASTA_LOG_GERAL, VERSAO_SIAFE_RIO_1
+from ambiente import HOMOLOGACAO, PASTA_LOG_GERAL, VERSAO_SIAFE_RIO_1
 from analise_comum.pendencias import CATEGORIAS, PREFIXO_PENDENCIAS, linhas_pendencias
 from analise_comum.repositorio import Repositorio
 
@@ -89,7 +89,7 @@ class SeiApp(BaseApp):
 
     def __init__(self):
         cfg = AppConfig(
-            app_name="Programa Argos",
+            app_name="Programa Argos — HOMOLOGAÇÃO" if HOMOLOGACAO else "Programa Argos",
             app_version="1.5.2",
             login_subtitle="⚠️ Faça Login com os dados do SEI. ⚠️",
             login_user_label="Usuário do SEI:",
