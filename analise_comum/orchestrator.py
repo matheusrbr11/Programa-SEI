@@ -35,6 +35,9 @@ from .utils import (
 # despacho incluído sem formatação confirmada: fora das Etapas 1 e 2 até revisão manual
 STATUS_REVISAR_DESPACHO = "revisar_despacho"
 
+MOTIVO_SIAFE_INDISPONIVEL = "menu do SIAFE indisponível após o login"
+MOTIVO_TOKEN_SIAFE = "código de autenticação do SIAFE não informado"
+
 # versaoSiafe da jupiter -> nome exibido no pedido de senha
 NOMES_SIAFE = {1: "SIAFE-Rio 2", 2: "SIAFE-Rio 2 (beta)", 3: "SIAFE-Rio 2 (homologação)", 4: "SIAFE-Rio 1"}
 
@@ -434,7 +437,8 @@ class Fluxo:
     @staticmethod
     def _logar_siafe(siafe: Siafe, versao_siafe: int, ano_doc: str, pedir_credenciais: PedirCredenciaisSiafe) -> bool:
         """Entra no SIAFE com as credenciais da versão, pedindo de novo enquanto
-        o login for recusado. False se o usuário cancelar o pedido."""
+        o login for recusado. False se o usuário cancelar o pedido ou não
+        informar o código de autenticação (ver ``motivo_falha_login``)."""
         nome = nome_siafe(versao_siafe)
         erro = None
         while True:
@@ -445,6 +449,8 @@ class Fluxo:
                 abrir_sessao_siafe(siafe, versao_siafe, *credenciais, ano_doc)
                 return True
             except ErroLoginSiafe:
+                if getattr(siafe, "motivo_falha_login", None) == "token": # a senha estava certa
+                    return False
                 log.warning(f"[ETAPA 1] Login recusado no {nome}; pedindo usuário e senha de novo.")
                 erro = "Login recusado pelo SIAFE. Confira usuário e senha."
 
@@ -507,6 +513,9 @@ class Fluxo:
                     if idx_grupo > 0:
                         siafe.clicar(SAIR_SIAFE)
                     if not self._logar_siafe(siafe, versao_siafe, ano_doc, pedir_credenciais):
+                        if getattr(siafe, "motivo_falha_login", None) == "token":
+                            log.warning(f"[ETAPA 1] {MOTIVO_TOKEN_SIAFE.capitalize()}; {estatisticas['aguardando_gr']} GR(s) continuam pendentes.")
+                            return {"sucesso": False, "motivo": "token_siafe_nao_informado", "estatisticas": estatisticas}
                         log.warning(f"[ETAPA 1] Login no SIAFE cancelado; {estatisticas['aguardando_gr']} GR(s) continuam pendentes.")
                         return {"sucesso": False, "motivo": "login_siafe_cancelado", "estatisticas": estatisticas}
                 except Exception as e:
@@ -569,6 +578,15 @@ class Fluxo:
 
                         estatisticas["erros"] += 1
                         estatisticas["erros_detalhe"].append({"processo": processo, "erro": str(e)})
+
+                        # menu fora do ar depois do login: as próximas GRs falhariam do mesmo jeito
+                        if getattr(siafe, "erro_consulta_GR", None) == "menu":
+                            self._registrar_pendencia(processo, "gr", MOTIVO_SIAFE_INDISPONIVEL, estatisticas)
+                            return {
+                                "sucesso": False, "motivo": "siafe_indisponivel",
+                                "estatisticas": estatisticas,
+                            }
+
                         self._registrar_pendencia(processo, "gr", mensagem_curta(e), estatisticas)
                     finally:
                         print(f"__PROGRESSO__:{progresso_base}:{total}", flush=True)
@@ -585,7 +603,11 @@ class Fluxo:
 
     def _registrar_gr_nao_consultadas(self, motivo_falha: str, estatisticas: dict) -> None:
         """A sub-fase B parou no meio: as GRs que faltou consultar também são pendências."""
-        motivo = "login no SIAFE cancelado" if motivo_falha == "login_siafe_cancelado" else "consulta ao SIAFE interrompida"
+        motivo = {
+            "login_siafe_cancelado": "login no SIAFE cancelado",
+            "siafe_indisponivel": MOTIVO_SIAFE_INDISPONIVEL,
+            "token_siafe_nao_informado": MOTIVO_TOKEN_SIAFE,
+        }.get(motivo_falha, "consulta ao SIAFE interrompida")
         ja_registrados = {p["processo"] for p in estatisticas["pendencias"]}
         for reg in self.repo.buscar_por_status("aguardando_gr"):
             if reg["processo"] not in ja_registrados:

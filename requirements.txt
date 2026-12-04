@@ -1,7 +1,7 @@
 # --- Bibliotecas internas (EOP) ---
 TesouroEOP-UI
-jupiter-subtes==1.2.1
-automaweb>=1.0.7
+jupiter-subtes>=1.2.6
+automaweb>=1.0.8
 
 # --- Interface gráfica ---
 customtkinter>=5.2.0

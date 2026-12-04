@@ -104,7 +104,6 @@ class SeiApp(BaseApp):
         self.dev_emails = []             # destinatários do e-mail de erro
         self.teams_webhook = None        # webhook do Teams (opcional)
         self.erros_acumulados = []       # falhas críticas da sessão; resumo enviado ao fechar
-        self.caminho_log = None          # log completo da sessão; citado no resumo enviado aos desenvolvedores
 
         # já abre direto na tela de login do SEI; ao logar, vai pro menu principal
         self.show_sei_login_frame()
@@ -113,19 +112,6 @@ class SeiApp(BaseApp):
         """Envia, uma única vez ao fechar, um resumo dos erros da sessão por e-mail e/ou Teams."""
         # sem graph configurado ou sem erros, não há o que enviar
         if not self.graph or not self.erros_acumulados:
-            return
-
-        # Jupiter >= 1.2.4: a própria biblioteca monta o resumo formatado (Teams/e-mail).
-        # Em máquinas com versão antiga da biblioteca, segue para o formato anterior logo abaixo.
-        if hasattr(self.graph, "enviar_resumo_erros"):
-            try:
-                self.graph.enviar_resumo_erros(
-                    "Programa Argos", self.erros_acumulados,
-                    webhook_url=self.teams_webhook, destinatarios=self.dev_emails, caminho_log=self.caminho_log,
-                )
-            except Exception:
-                # se falhar o envio, não deixa isso derrubar o fechamento do app
-                logger.error("Falha ao enviar o resumo de erros aos desenvolvedores", exc_info=True)
             return
 
         total = len(self.erros_acumulados)
@@ -542,7 +528,6 @@ if __name__ == "__main__":
     # configura os logs: um geral na rede e um só de erros na pasta local
     pasta_erros = Path(__file__).parent / "logs"
     caminho_geral, caminho_erros = configurar_log("Programa Argos", PASTA_LOG_GERAL, pasta_erros, callback_interface=app.log)
-    app.caminho_log = caminho_geral  # citado no resumo de erros enviado aos desenvolvedores
 
     # Coleta automática de todo logger.error() (do app e da biblioteca) para o resumo enviado ao fechar.
     coletor_erros = ColetorErros(app.erros_acumulados)

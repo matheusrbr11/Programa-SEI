@@ -411,6 +411,10 @@ def baixar_gr_siafe_por_valor(
         if resultado:
             return resultado
 
+        erro_consulta = getattr(siafe, "erro_consulta_GR", None)
+        if erro_consulta: # a consulta falhou (não é GR ausente): tentar +R$ 0,01 só repetiria o erro
+            raise ErroSIAFE(f"a consulta de GR falhou no SIAFE ({erro_consulta})")
+
         valor_mais_um_centavo = round(valor_pesquisa + 0.01, 2)
         resultado = _consultar_e_baixar_gr(
             siafe, valor_mais_um_centavo, lambda s: consulta(s, valor=valor_mais_um_centavo, primeira=False),

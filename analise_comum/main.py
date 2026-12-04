@@ -21,6 +21,8 @@ _CODIGOS_SAIDA_FALHA = {
     "falha_login_sei": 2,
     "falha_login_siafe": 3,
     "login_siafe_cancelado": 1,  # GRs ficam pendentes para a próxima execução
+    "siafe_indisponivel": 1,     # idem: o menu do SIAFE não abriu depois do login
+    "token_siafe_nao_informado": 1,
     "navegador_perdido": 4,
     "erro_critico": 5,
 }
@@ -36,6 +38,8 @@ def _enviar_pendencias(resultado: dict) -> None:
 _DESCRICAO_MOTIVO = {
     "falha_login_sei": "falha no login do SEI",
     "falha_login_siafe": "falha no login do SIAFE",
+    "siafe_indisponivel": "menu do SIAFE indisponível após o login",
+    "token_siafe_nao_informado": "código de autenticação do SIAFE não informado",
     "navegador_perdido": "navegador fechado ou perdido",
     "erro_critico": "erro crítico",
 }
@@ -131,6 +135,8 @@ def executar(
         if not r1["sucesso"]:
             if r1.get("motivo") == "login_siafe_cancelado":
                 log.warning("Login no SIAFE cancelado: as GRs pendentes ficam para a próxima execução.")
+            elif r1.get("motivo") == "token_siafe_nao_informado":
+                log.warning("Código de autenticação do SIAFE não informado: as GRs pendentes ficam para a próxima execução.")
             else:
                 log.error(f"Erro ao analisar processos SEI ({_descrever_falha(r1)}).")
             sys.exit(_codigo_saida_falha(r1))

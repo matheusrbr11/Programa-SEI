@@ -77,7 +77,7 @@ def baixar_planilha_diaria(data_pagamento: str, pasta_destino: Path) -> Path:
 
     try:
         sp = SharePoint(SITE_SHAREPOINT, caminho_cookie=CAMINHO_COOKIES_SHAREPOINT)
-    except ConnectionError as e:  # Jupiter >= 1.2.4 falha de forma explícita quando não conecta
+    except ConnectionError as e:
         raise ErroDownload(f"Não foi possível conectar ao SharePoint para buscar a planilha diária: {e}") from e
 
     if not sp.existe_arquivo(caminho_sharepoint):
