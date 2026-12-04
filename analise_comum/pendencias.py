@@ -26,6 +26,20 @@ CATEGORIA_POR_STATUS = {
     "erro_coleta": "coleta",
 }
 
+# status gravado pela tela VER PENDÊNCIAS quando alguém resolve o processo fora
+# do programa; as Etapas 1 e 2 não voltam a tratá-lo
+STATUS_RESOLVIDO = "resolvido_manual"
+
+
+def categoria_da_pendencia(status: str | None, motivo: str | None) -> str | None:
+    """Categoria em que o registro aparece na tela VER PENDÊNCIAS, ou None se
+    ele não está pendente."""
+    if status in CATEGORIA_POR_STATUS:
+        return CATEGORIA_POR_STATUS[status]
+    if status == "dados_coletados" and motivo:
+        return "finalizacao"
+    return None
+
 
 def linhas_pendencias(pendencias: list[dict], limite: int | None = None) -> list[str]:
     """Texto das pendências, agrupado por categoria. Com ``limite``, mostra só

@@ -259,7 +259,7 @@ O programa mantém uma tabela de checkpoint, `processos`, criada dinamicamente n
 |---|---|---|
 | `processo` | TEXT | Número do processo no SEI (único na tabela) |
 | `modalidade` | TEXT | `cc` (Crédito em Conta) ou `dj` (Depósito Judicial) |
-| `status` | TEXT | Situação atual (`pendente`, `dados_coletados`, `aguardando_gr`, `concluido`, `erro_coleta`, `ignorado`, `revisar_despacho`, `debug`) |
+| `status` | TEXT | Situação atual (`pendente`, `dados_coletados`, `aguardando_gr`, `concluido`, `erro_coleta`, `ignorado`, `revisar_despacho`, `resolvido_manual`, `debug`) |
 | `conta` | TEXT | Conta bancária identificada |
 | `conta_judicial` | TEXT | Conta judicial identificada |
 | `processo_judicial` | TEXT | Número do processo judicial de origem |
@@ -270,10 +270,11 @@ O programa mantém uma tabela de checkpoint, `processos`, criada dinamicamente n
 | `num_doc` | TEXT | Número do documento no SIAFE |
 | `cnpj` | TEXT | CNPJ do beneficiário |
 | `tem_gr` / `tem_comprovante` / `tem_despacho_apos_gr` | INTEGER | Flags de controle da instrução |
-| `usuario_resposta` | TEXT | Login do usuário que finalizou o processo |
+| `usuario_resposta` | TEXT | Login do usuário que finalizou o processo (ou que o marcou como resolvido) |
 | `data_hora_resposta` | TEXT | Horário da finalização |
-| `tempo_resposta` | REAL | Tempo de execução da Etapa 2 |
+| `tempo_resposta` | REAL | Tempo de execução da Etapa 2 (nulo em `resolvido_manual`) |
 | `motivo_pendencia` | TEXT | Motivo da pendência atual; apagado na próxima gravação do processo sem pendência |
+| `data_pendencia` | TEXT | Quando o processo ficou pendente; mantida enquanto o status não muda, apagada quando ele sai das pendências |
 
 Colunas preenchidas só na modalidade `dj` (nulas, ou 0 nas flags, em `cc`):
 
@@ -303,6 +304,12 @@ O checkpoint permite retomar de onde parou caso o programa seja interrompido ent
 Ao terminar uma etapa, a interface mostra os processos que precisam de ação, agrupados, com o motivo. A lista completa fica na caixa de log, e a tela de execução continua aberta até você voltar.
 
 A tela **VER PENDÊNCIAS** de cada módulo lista o que continua aberto no banco: `revisar_despacho`, `aguardando_gr`, `erro_coleta` e `dados_coletados` com motivo (a Etapa 2 falhou). Despacho incompleto e marcador errado aparecem só no resumo da execução, porque o programa não tem como saber depois se foram resolvidos.
+
+A tela é uma tabela (processo, situação, motivo e desde quando está pendente), ordenável pelo cabeçalho. Selecione uma ou mais linhas (Ctrl/Shift) para:
+
+- **Copiar número**: copia o número do processo (também com duplo clique ou Ctrl+C);
+- **Devolver ao programa**: só para `revisar_despacho`, depois de revisar o despacho no SEI; o processo volta para `dados_coletados` e a próxima Etapa 2 o finaliza;
+- **Marcar como resolvido**: o processo foi resolvido fora do programa; recebe o status `resolvido_manual`, com o usuário e o horário em `usuario_resposta` e `data_hora_resposta`, e as Etapas 1 e 2 não voltam a tratá-lo.
 
 ---
 

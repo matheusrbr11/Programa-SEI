@@ -1,5 +1,7 @@
 from selenium.common.exceptions import NoSuchElementException, SessionNotCreatedException, InvalidSessionIdException
+from datetime import datetime
 from pathlib import Path
+from tkinter import ttk
 import pandas as pd
 import subprocess
 import threading
@@ -15,7 +17,7 @@ import os
 from eop_ui import AppConfig, BaseApp
 from jupiter import configurar_log, Siafe, GraphAPI
 from ambiente import PASTA_LOG_GERAL, VERSAO_SIAFE_RIO_1
-from analise_comum.pendencias import PREFIXO_PENDENCIAS, linhas_pendencias
+from analise_comum.pendencias import CATEGORIAS, PREFIXO_PENDENCIAS, linhas_pendencias
 from analise_comum.repositorio import Repositorio
 
 logger = logging.getLogger("jupiter.SEI")
@@ -33,6 +35,19 @@ PREFIXO_PEDIR_SIAFE = "__PEDIR_SIAFE__:"  # o subprocesso vai entrar no SIAFE e 
 
 # processos listados na mensagem final; a lista completa fica na caixa de log
 LIMITE_PENDENCIAS_MENSAGEM = 15
+
+# a tela VER PENDÊNCIAS alarga a janela para caber a tabela; volta ao tamanho padrão ao sair
+LARGURA_JANELA_PENDENCIAS = 880
+
+
+def _formatar_desde(data):
+    """Data da pendência (gravada como 'AAAA-MM-DD HH:MM:SS') como 'DD/MM/AAAA HH:MM'."""
+    if not data:
+        return "—"
+    try:
+        return datetime.strptime(data, "%Y-%m-%d %H:%M:%S").strftime("%d/%m/%Y %H:%M")
+    except ValueError:
+        return data
 
 # campos do cfg trocados pela tela de login do siafe e restaurados depois
 CAMPOS_CFG_LOGIN = (
@@ -230,9 +245,56 @@ class SeiApp(BaseApp):
         ).pack(pady=10)
         self._add_footer()
 
+    def _redimensionar_janela(self, largura):
+
+        # muda a largura da janela mantendo o centro onde o usuário a deixou.
+        # as contas são em pixels reais: o geometry() do CustomTkinter multiplica a largura
+        # pela escala do Windows (125%, 150%...), mas não a posição
+        self.update_idletasks()
+        atual, _, x, y = self._parse_geometry_string(self.wm_geometry())  # sem a escala do ctk
+        nova = round(largura * self._get_window_scaling())
+        if atual == nova:
+            return
+        x = max(x + round((atual - nova) / 2), 0)  # round é simétrico: ida e volta se anulam
+        # altura da configuração: a lida do Tk não conta a barra de menu e encolheria a janela a cada troca
+        self.geometry(f"{largura}x{self.cfg.window_height}+{x}+{y}")  # o ctk aplica a escala nas medidas
+
+    def _trocar_tela_com_largura(self, largura, montar_tela):
+
+        # monta a tela com a janela invisível e só a mostra depois de redimensionada e desenhada,
+        # para não piscar a área nova da janela em preto
+        self.attributes("-alpha", 0.0)
+        try:
+            montar_tela()
+            self._redimensionar_janela(largura)
+            self.update_idletasks()
+        finally:
+            self.after(20, lambda: self.attributes("-alpha", 1.0))
+
+    def _estilizar_tabela(self):
+
+        # visual da tabela (ttk) no mesmo tom dos botões do programa
+        estilo = ttk.Style(self)
+        estilo.theme_use("clam")
+        fonte = self.cfg.font_family
+        estilo.configure(
+            "Pendencias.Treeview", font=(fonte, 10), rowheight=28,
+            background="white", fieldbackground="white", foreground="#222222", borderwidth=0,
+        )
+        estilo.configure(
+            "Pendencias.Treeview.Heading", font=(fonte, 10, "bold"),
+            background="#e8eef5", foreground="#1b2a3a", relief="flat", padding=(6, 6),
+        )
+        estilo.map("Pendencias.Treeview.Heading", background=[("active", "#d7e2ee")])
+        estilo.map(
+            "Pendencias.Treeview",
+            background=[("selected", self.cfg.color_primary)], foreground=[("selected", "white")],
+        )
+
     def show_pendencias_frame(self, codigo):
 
-        # tela de pendências: o que continua aberto no banco, mesmo de execuções anteriores
+        # tela de pendências: o que continua aberto no banco, mesmo de execuções anteriores.
+        # a tabela permite copiar o número do processo e tirar da lista o que já foi resolvido
         nome, _ = MODULOS[codigo]
         try:
             repositorio = Repositorio(codigo)
@@ -243,17 +305,175 @@ class SeiApp(BaseApp):
             self.messagebox_error("Erro", "Não foi possível ler as pendências no banco de dados.")
             return
 
+        self._trocar_tela_com_largura(
+            LARGURA_JANELA_PENDENCIAS, lambda: self._montar_pendencias(codigo, nome, repositorio, pendencias),
+        )
+
+    def _montar_pendencias(self, codigo, nome, repositorio, pendencias):
+
+        def voltar():
+            self._trocar_tela_com_largura(self.cfg.window_width, lambda: self.show_modulo_frame(codigo))
+
         self.clear_frame()
         self.create_menu()
-        self.add_back_button(lambda: self.show_modulo_frame(codigo))
+        self._estilizar_tabela()
+        self.add_back_button(voltar)
         self.make_header_label(nome, pady=(20, 5))
-        self.make_subtitle_label(f"Pendências ({len(pendencias)})", pady=(0, 10))
-
-        caixa = ctk.CTkTextbox(self.main_container, width=450, height=450, wrap="word")
-        caixa.pack(pady=10)
-        caixa.insert("0.0", "\n".join(linhas_pendencias(pendencias)) or "Nenhuma pendência.")
-        caixa.configure(state="disabled")
+        subtitulo = self.make_subtitle_label("", pady=(0, 10))
         self._add_footer()
+
+        # tabela: uma linha por processo; o iid de cada linha é o número do processo
+        # (botões e detalhe são empacotados por baixo, antes da tabela, que fica com o espaço que sobra)
+        frame_botoes = ctk.CTkFrame(self.main_container, fg_color="transparent")
+        frame_botoes.pack(side="bottom", pady=(8, 0))
+        detalhe = ctk.CTkLabel(  # detalhe da seleção: o motivo inteiro, que pode não caber na coluna
+            self.main_container, text="", font=self.font_label, text_color="#444444",
+            justify="left", anchor="w", wraplength=LARGURA_JANELA_PENDENCIAS - 60,
+        )
+        detalhe.pack(side="bottom", fill="x", pady=(8, 0))
+        frame_tabela = ctk.CTkFrame(self.main_container, fg_color="transparent")
+        frame_tabela.pack(fill="both", expand=True)
+        colunas = ("processo", "situacao", "motivo", "desde")
+        tabela = ttk.Treeview(
+            frame_tabela, columns=colunas, show="headings", style="Pendencias.Treeview",
+            selectmode="extended", height=10,
+        )
+        rolagem = ctk.CTkScrollbar(frame_tabela, command=tabela.yview)
+        tabela.configure(yscrollcommand=rolagem.set)
+        rolagem.pack(side="right", fill="y")
+        tabela.pack(side="left", fill="both", expand=True)
+        tabela.tag_configure("par", background="#f5f8fb")
+
+        larguras = {"processo": (200, False), "situacao": (210, False), "motivo": (260, True), "desde": (120, False)}
+        titulos = {"processo": "Processo", "situacao": "Situação", "motivo": "Motivo", "desde": "Desde"}
+        for coluna in colunas:
+            largura, estica = larguras[coluna]
+            tabela.column(coluna, width=largura, minwidth=80, stretch=estica, anchor="w")
+
+        dados = {}  # processo -> pendência (com "desde" no formato do banco, para ordenar)
+        ordem = {"coluna": "desde", "invertida": False}
+
+        def chave_ordenacao(processo, coluna):
+            p = dados[processo]
+            if coluna == "situacao":
+                return list(CATEGORIAS).index(p["categoria"])
+            if coluna == "desde":
+                return p["desde"] or ""  # sem data (registros antigos) primeiro
+            return (p[coluna] or "").lower()
+
+        def ordenar(coluna, alternar=True):
+            if alternar:
+                ordem["invertida"] = not ordem["invertida"] if ordem["coluna"] == coluna else False
+                ordem["coluna"] = coluna
+            linhas = sorted(dados, key=lambda proc: chave_ordenacao(proc, coluna), reverse=ordem["invertida"])
+            for posicao, processo in enumerate(linhas):
+                tabela.move(processo, "", posicao)
+                tabela.item(processo, tags=("par",) if posicao % 2 else ())
+            seta = " ▼" if ordem["invertida"] else " ▲"
+            for c in colunas:
+                tabela.heading(c, text=titulos[c] + (seta if c == coluna else ""))
+
+        for coluna in colunas:
+            tabela.heading(coluna, text=titulos[coluna], anchor="w", command=lambda c=coluna: ordenar(c))
+
+        def selecionados():
+            return list(tabela.selection())
+
+        def habilitar(botao, ativo, cor):
+            botao.configure(state="normal" if ativo else "disabled", fg_color=cor if ativo else self.cfg.color_disabled)
+
+        def atualizar_botoes(_evento=None):
+            escolhidos = selecionados()
+            so_despacho = bool(escolhidos) and all(dados[p]["categoria"] == "despacho" for p in escolhidos)
+            habilitar(btn_copiar, bool(escolhidos), self.cfg.color_primary)
+            habilitar(btn_resolvido, bool(escolhidos), self.cfg.color_success)
+            habilitar(btn_devolver, so_despacho, self.cfg.color_primary)
+            if len(escolhidos) == 1:
+                p = dados[escolhidos[0]]
+                detalhe.configure(text=f"{p['processo']} — {p['motivo'] or CATEGORIAS[p['categoria']]}")
+            elif escolhidos:
+                detalhe.configure(text=f"{len(escolhidos)} processos selecionados.")
+            elif dados:
+                detalhe.configure(text="Clique duas vezes num processo para copiar o número. Ctrl ou Shift selecionam vários.")
+            else:
+                detalhe.configure(text="Nenhuma pendência em aberto.")
+
+        def recarregar(lista=None):
+            if lista is None:
+                try:
+                    lista = repositorio.listar_pendencias()
+                except Exception:
+                    logger.error("Erro ao ler as pendências no banco de dados", exc_info=True)
+                    self.messagebox_error("Erro", "Não foi possível ler as pendências no banco de dados.")
+                    return
+            tabela.delete(*tabela.get_children())
+            dados.clear()
+            for p in lista:
+                dados[p["processo"]] = p
+                tabela.insert("", "end", iid=p["processo"], values=(
+                    p["processo"], CATEGORIAS[p["categoria"]], p["motivo"] or "—", _formatar_desde(p["desde"]),
+                ))
+            ordenar(ordem["coluna"], alternar=False)
+            subtitulo.configure(text=f"Pendências ({len(lista)})")
+            atualizar_botoes()
+
+        def copiar(_evento=None):
+            escolhidos = selecionados()
+            if not escolhidos:
+                return
+            self.clipboard_clear()
+            self.clipboard_append("\n".join(escolhidos))
+            texto = escolhidos[0] if len(escolhidos) == 1 else f"{len(escolhidos)} números de processo"
+            detalhe.configure(text=f"Copiado: {texto}")
+
+        def alterar(acao, titulo, pergunta):
+            escolhidos = selecionados()
+            lista = "\n".join(escolhidos[:10]) + (f"\n... e mais {len(escolhidos) - 10}" if len(escolhidos) > 10 else "")
+            if not self.messagebox_question(titulo, f"{pergunta}\n\n{lista}"):
+                return
+            try:
+                alterados = acao(escolhidos)
+            except Exception:
+                logger.error(f"Erro ao gravar '{titulo}' no banco de dados", exc_info=True)
+                self.messagebox_error("Erro", "Não foi possível gravar a alteração no banco de dados.")
+                return
+            if alterados < len(escolhidos):
+                self.messagebox_warning(
+                    titulo, f"{len(escolhidos) - alterados} processo(s) não estavam mais pendentes e ficaram como estavam.",
+                )
+            recarregar()
+
+        btn_copiar = self.make_primary_button(frame_botoes, text="Copiar número", command=copiar, width=180, height=36)
+        btn_devolver = self.make_primary_button(
+            frame_botoes, text="Devolver ao programa", width=200, height=36,
+            command=lambda: alterar(
+                repositorio.devolver_ao_fluxo, "Devolver ao programa",
+                "O despacho destes processos já foi revisado no SEI? Eles voltam para a Etapa 2, "
+                "que finaliza o processo na próxima execução.",
+            ),
+        )
+        btn_resolvido = self.make_success_button(
+            frame_botoes, text="Marcar como resolvido", width=200, height=36,
+            command=lambda: alterar(
+                lambda processos: repositorio.marcar_resolvidos(processos, self.sei_usuario),
+                "Marcar como resolvido",
+                "Estes processos foram resolvidos fora do programa? Eles saem da lista e o programa não volta a tratá-los.",
+            ),
+        )
+        btn_copiar.pack(side="left", padx=6)
+        btn_devolver.pack(side="left", padx=6)
+        btn_resolvido.pack(side="left", padx=6)
+        self.make_primary_button(
+            frame_botoes, text="Atualizar", command=recarregar, width=100, height=36,
+        ).pack(side="left", padx=6)
+
+        tabela.bind("<<TreeviewSelect>>", atualizar_botoes)
+        tabela.bind(  # duplo clique só numa linha, não no cabeçalho
+            "<Double-1>", lambda e: copiar() if tabela.identify_region(e.x, e.y) == "cell" else None,
+        )
+        tabela.bind("<Control-c>", copiar)
+        tabela.bind("<Control-a>", lambda _e: tabela.selection_set(tabela.get_children()))
+        recarregar(pendencias)
 
 
 ### LOGIN DO SIAFE (pedido pelo subprocesso durante a etapa 1)

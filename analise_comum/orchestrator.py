@@ -22,7 +22,8 @@ from .core import (
 )
 from .log import log
 from .modalidades import Modalidade
-from .repositorio import Repositorio
+from .pendencias import STATUS_RESOLVIDO
+from .repositorio import STATUS_REVISAR_DESPACHO, Repositorio
 from .services import (
     mapear_estado_documentos, buscar_gr_no_banco, baixar_gr_no_siafe,
     baixar_gr_siafe_por_valor, abrir_sessao_siafe, motivo_gr_invalida,
@@ -31,9 +32,6 @@ from .utils import (
     formatar_moeda, localizar_gr_em_disco, mensagem_curta, navegador_perdido,
     sessao_siafe_viva, sessao_sei_viva, sei_fora_da_tela_de_trabalho,
 )
-
-# despacho incluído sem formatação confirmada: fora das Etapas 1 e 2 até revisão manual
-STATUS_REVISAR_DESPACHO = "revisar_despacho"
 
 MOTIVO_SIAFE_INDISPONIVEL = "menu do SIAFE indisponível após o login"
 MOTIVO_TOKEN_SIAFE = "código de autenticação do SIAFE não informado"
@@ -681,8 +679,8 @@ class Fluxo:
                         continue
                     existente = self.repo.buscar_por_numero(processo)
                     status_existente = existente.get("status") if existente else None
-                    if status_existente in ("dados_coletados", "concluido"):
-                        log.info(f"[{i}/{total}] {processo} já possui dados coletados/concluídos. Pulando.")
+                    if status_existente in ("dados_coletados", "concluido", STATUS_RESOLVIDO):
+                        log.info(f"[{i}/{total}] {processo} já possui dados coletados/concluídos (status '{status_existente}'). Pulando.")
                         estatisticas["ja_prontos"] += 1
                         print(f"__PROGRESSO__:{i}:{total}", flush=True)
                         continue
