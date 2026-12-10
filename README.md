@@ -221,7 +221,6 @@ Programa Argos/
 ├── logs/                    # Logs de erro locais (fora do controle de versão)
 │
 ├── NT-ARGOS.docx            # Nota Técnica do programa
-├── Manual de Uso.docx       # Manual do usuário (exporte para "Manual de Uso.pdf", aberto pelo F2)
 ├── requirements.txt         # Dependências do projeto
 ├── .gitignore
 └── README.md
