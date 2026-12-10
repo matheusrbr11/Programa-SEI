@@ -594,8 +594,6 @@ class Fluxo:
         except ErroLoginSiafe:
             return {"sucesso": False, "motivo": "falha_login_siafe", "estatisticas": estatisticas}
         except Exception as e:
-            # ex.: o navegador não abriu. Sem isto o subprocesso morreria com código 1
-            # ("sucesso parcial") e sem enviar as pendências à interface
             log.error(f"[ETAPA 1] Erro no navegador do SIAFE: {mensagem_curta(e)}", exc_info=True)
             return {"sucesso": False, "motivo": "navegador_perdido", "estatisticas": estatisticas}
         finally:
