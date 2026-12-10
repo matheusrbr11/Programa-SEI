@@ -18,8 +18,10 @@
 - [Pré-requisitos](#️-pré-requisitos)
 - [Instalação](#-instalação)
 - [Estrutura de Arquivos](#-estrutura-de-arquivos)
+- [Configuração](#-configuração)
 - [Como Usar](#️-como-usar)
 - [Banco de Dados](#️-banco-de-dados)
+- [Pendências](#-pendências)
 - [Códigos de Saída](#-códigos-de-saída)
 - [Contribuição](#-contribuição)
 
@@ -52,17 +54,18 @@ Os dois módulos — **Crédito em Conta** e **Depósito Judicial** — seguem o
 - Notificação automática de erros críticos por e-mail e/ou Microsoft Teams ao encerrar o programa
 
 ### 2. Etapa 1 — Analisar Processos (Coleta)
-- Autenticação no **SIAFE-Rio**
 - Varredura dos processos marcados no SEI com o marcador `PGE - Credito em Conta - Processar` (Crédito em Conta) ou `PGE - Deposito Judicial - Processar` (Depósito Judicial)
 - Extração dos dados do anexo da PGE via **pdfplumber**, com estratégias dedicadas por tipo de documento
 - Consulta ao site de resgate do Banco do Brasil via **Selenium** quando necessário
 - No Depósito Judicial, geração da planilha de Resgate a partir do movimento diário do BB e conversão para o Comprovante DJO em PDF
-- Busca e download da Guia de Recolhimento no SIAFE-Rio, agrupando processos por versão/ano para reaproveitar a mesma sessão logada
+- Busca e download da Guia de Recolhimento no SIAFE-Rio, agrupando processos por versão/ano para reaproveitar a mesma sessão logada. O login do SIAFE só é pedido quando há GR a buscar
+- GRs anuladas ou de estorno são recusadas
 
 ### 3. Etapa 2 — Responder Processos (Finalização)
 - Reaproveita o login do SEI já realizado na abertura do programa
 - Anexa o comprovante (e, no Depósito Judicial, também o Comprovante DJO) e a Guia de Recolhimento ao processo
-- Inclui o despacho padrão
+- Inclui o despacho padrão; se o SEI não confirmar a formatação, o processo sai do fluxo automático (`revisar_despacho`) e não vai para assinatura
+- Se a sessão do SEI cair no meio do lote, autentica novamente e segue
 - Inclui o processo no bloco de assinatura da COOCB e troca o marcador para `PGE - Credito em Conta - Concluido` ou `PGE - Deposito Judicial - Concluido`, conforme o módulo
 
 ---
@@ -91,7 +94,7 @@ Os dois módulos — **Crédito em Conta** e **Depósito Judicial** — seguem o
 │           │                                               │
 │           ▼                                               │
 │  ┌─────────────────────────────────────────────────────┐  │
-│  │   analise_comum/orchestrator.py (fluxo único)       │  │
+│  │   argos/orchestrator.py (fluxo único)               │  │
 │  │   + modalidades/cc.py · modalidades/dj.py           │  │
 │  └────────┬────────────────────────────────────────────┘  │
 │           │                                               │
@@ -102,9 +105,9 @@ Os dois módulos — **Crédito em Conta** e **Depósito Judicial** — seguem o
 └───────────────────────────────────────────────────────────┘
 ```
 
-Crédito em Conta e Depósito Judicial são duas **modalidades** do mesmo fluxo. O fluxo (`analise_comum/orchestrator.py`) é um só; cada modalidade (`analise_comum/modalidades/cc.py` e `dj.py`) define seus marcadores, contas, texto padrão do despacho, ordem dos extratores e os pontos em que difere: de onde vem o valor da GR, os documentos que gera (no DJ, o Comprovante DJO) e como monta o despacho. A interface (`main.py`) aciona cada modalidade no seu próprio subprocesso (`run_processar_cc.py` / `run_processar_dj.py`).
+Crédito em Conta e Depósito Judicial são duas **modalidades** do mesmo fluxo. O fluxo (`argos/orchestrator.py`) é um só; cada modalidade (`argos/modalidades/cc.py` e `dj.py`) define seus marcadores, contas, texto padrão do despacho, ordem dos extratores e os pontos em que difere: de onde vem o valor da GR, os documentos que gera (no DJ, o Comprovante DJO) e como monta o despacho. A interface (`main.py`) aciona cada modalidade no seu próprio subprocesso (`run_processar_cc.py` / `run_processar_dj.py`).
 
-Para incluir uma modalidade nova: crie `analise_comum/modalidades/<codigo>.py` com uma subclasse de `Modalidade`, registre-a em `MODALIDADES` (`modalidades/__init__.py`), inclua as colunas próprias em `COLUNAS_POR_MODALIDADE` (`repositorio.py`) e um `run_processar_<codigo>.py`.
+Para incluir uma modalidade nova: crie `argos/modalidades/<codigo>.py` com uma subclasse de `Modalidade`, registre-a em `MODALIDADES` (`modalidades/__init__.py`), inclua as colunas próprias em `COLUNAS_POR_MODALIDADE` (`repositorio.py`) e um `run_processar_<codigo>.py`.
 
 **Fluxo de dados:**
 
@@ -123,8 +126,9 @@ Processos marcados no SEI → [Etapa 1] → extrai dados + (DJ: gera Comprovante
 ## ⚙️ Pré-requisitos
 
 - **Python** 3.10 ou superior
-- **Microsoft Edge** instalado (WebDriver compatível com a versão do navegador)
-- **Microsoft Edge WebDriver** no PATH do sistema
+- **Windows**
+- **Microsoft Edge** instalado, com o `driver/msedgedriver.exe` na versão compatível com o navegador
+- Módulo Depósito Judicial: **Microsoft Excel** instalado e acesso ao SharePoint da SUBTES
 - Acesso à rede corporativa do Tesouro (banco de dados, logs e pasta de GRs)
 - Credenciais válidas no **SEI** e no **SIAFE-Rio**
 
@@ -135,8 +139,8 @@ Processos marcados no SEI → [Etapa 1] → extrai dados + (DJ: gera Comprovante
 ### 1. Clone o repositório
 
 ```bash
-git clone <https://github.com/matheusrbr11/Programa-SEI>
-cd "Programa SEI"
+git clone https://github.com/matheusrbr11/Programa-SEI "Programa Argos"
+cd "Programa Argos"
 ```
 
 ### 2. Crie e ative um ambiente virtual
@@ -163,7 +167,10 @@ pip install -r requirements.txt
 | `num2words` | Conversão de valores por extenso |
 | `pandas` | Formatação de timestamps no resumo de erros |
 | `TesouroEOP-UI` | Biblioteca da EOP/SUPCONFI para geração da Interface Gráfica |
-| `jupiter-subtes` | Biblioteca da EOP/SUPCONFI para automação do SIAFE-Rio2 |
+| `jupiter-subtes` (>= 1.2.6) | Biblioteca da EOP/SUPCONFI para automação do SEI, SIAFE-Rio e SharePoint |
+| `automaweb` (>= 1.0.8) | Biblioteca da EOP/SUPCONFI para automação web e de arquivos |
+| `openpyxl` | Planilha de Resgate (Depósito Judicial) |
+| `pywin32` | Conversão da planilha em PDF pelo Excel (Depósito Judicial) |
 
 ### 4. Execute o programa
 
@@ -176,55 +183,66 @@ python main.py
 ## 📁 Estrutura de Arquivos
 
 ```
-Programa SEI/
+Programa Argos/
 │
-├── exe.py                   # Ponto de entrada (usado pelo atalho .exe)
+├── exe.py                   # Atualiza as bibliotecas e abre o main.py (usado pelo atalho .exe)
 ├── main.py                  # Aplicação principal + GUI (SeiApp)
 ├── run_processar_cc.py      # Subprocesso da modalidade Crédito em Conta
 ├── run_processar_dj.py      # Subprocesso da modalidade Depósito Judicial
-├── config.example.json      # Modelo de configuração
-│
 ├── ambiente.py              # Produção/Homologação e caminhos que dependem dele
-├── migrar_tabela_processos.py  # Migração única das tabelas antigas do hermes.db para o argos.db
+├── config.example.json      # Modelo do config.json (notificação de erros)
 │
-├── analise_comum/           # Todo o código dos fluxos
-│   ├── main.py               #   Entry-point: lê credenciais e executa a etapa da modalidade
-│   ├── orchestrator.py       #   Fluxo único: coleta (Etapa 1), GR em lote no SIAFE e finalização (Etapa 2)
-│   ├── services.py            #   Integrações: BB, contabilizações, SIAFE e helpers do SEI
-│   ├── repositorio.py         #   Persistência: tabela processos (todas as modalidades) no argos.db
-│   ├── extractors.py         #   Extração de dados dos PDFs (comprovante, ofício, alvará, mandado)
-│   ├── core.py                #   Exceções e setup de log do subprocesso
-│   ├── log.py                 #   Logger do fluxo em execução
-│   ├── utils.py               #   Funções utilitárias
-│   ├── config.py              #   Constantes comuns, URLs, caminhos
-│   └── modalidades/          #   O que muda entre as modalidades
-│       ├── __init__.py        #     Classe base Modalidade e registro das modalidades
-│       ├── cc.py              #     Crédito em Conta: configuração, extratores e despacho
-│       ├── dj.py              #     Depósito Judicial: configuração, extratores, despacho, Comprovante DJO e SharePoint
-│       ├── planilha.py        #     DJ: geração da planilha de Resgate
-│       └── pdf.py             #     DJ: conversão da planilha de Resgate para PDF
+├── argos/                   # Todo o código dos fluxos
+│   ├── main.py              #   Entry-point: lê credenciais e executa a etapa da modalidade
+│   ├── orchestrator.py      #   Fluxo único: coleta (Etapa 1), GR em lote no SIAFE e finalização (Etapa 2)
+│   ├── services.py          #   Integrações: BB, contabilizações, SIAFE e helpers do SEI
+│   ├── repositorio.py       #   Persistência: tabela processos (todas as modalidades) no argos.db
+│   ├── pendencias.py        #   Categorias e texto das pendências
+│   ├── extractors.py        #   Extração de dados dos PDFs (comprovante, ofício, alvará, mandado)
+│   ├── core.py              #   Exceções e setup de log do subprocesso
+│   ├── log.py               #   Logger do fluxo em execução
+│   ├── utils.py             #   Funções utilitárias
+│   ├── config.py            #   Constantes comuns, URLs, caminhos
+│   └── modalidades/         #   O que muda entre as modalidades
+│       ├── __init__.py      #     Classe base Modalidade e registro das modalidades
+│       ├── cc.py            #     Crédito em Conta: configuração, extratores e despacho
+│       ├── dj.py            #     Depósito Judicial: configuração, extratores, despacho e SharePoint
+│       ├── planilha.py      #     DJ: geração da planilha de Resgate
+│       └── pdf.py           #     DJ: conversão da planilha de Resgate para PDF
 │
 ├── planilhas/
-│   ├── Resgate Modelo.xlsx                   # Template usado na geração da planilha de Resgate (Comprovante DJO)
-│   └── RESGATES A FAVOR DO GOVER *.xlsx       # Exemplo de planilha diária de resgates do Banco do Brasil
-│
+│   └── Resgate Modelo.xlsx  # Template da planilha de Resgate (Comprovante DJO)
 ├── driver/
-│   └── msedgedriver.exe      # WebDriver do Edge
-│
+│   └── msedgedriver.exe     # WebDriver do Edge
 ├── dist/
-│   └── exe.exe                # Executável .exe
+│   └── exe.exe              # Executável
+├── img/                     # Ícones e logos (Tesouro, SEI, SIAFE)
+├── base de dados/           # argos.db (fora do controle de versão)
+├── logs/                    # Logs de erro locais (fora do controle de versão)
 │
-├── img/
-│   ├── icon.ico            # Ícone do programa
-|   ├── icon2.png           # Ícone do programa em PNG
-|   ├── tesouro.png         # Logo do Tesouro RJ
-│   └── voltar.png          # Ícone de voltar
-│
-├── Manual de Uso.pdf       # Manual do usuário
-├── requirements.txt        # Dependências do projeto
+├── NT-ARGOS.docx            # Nota Técnica do programa
+├── Manual de Uso.docx       # Manual do usuário (exporte para "Manual de Uso.pdf", aberto pelo F2)
+├── requirements.txt         # Dependências do projeto
 ├── .gitignore
 └── README.md
 ```
+
+---
+
+## 🔧 Configuração
+
+**Ambiente** (`ambiente.py`): `VERSAO_SEI = 1` é Produção; `3` é Homologação. Em homologação, banco, logs e GRs ficam na pasta local `homologacao/` (copie o `hermes.db` para `homologacao/base de dados/` antes de rodar) e são usados a unidade e o bloco de teste. O SIAFE continua sendo o de produção nos dois ambientes (`VERSAO_SIAFE_RIO_2`).
+
+**Caminhos em produção**, relativos à pasta que contém o programa:
+
+| Item | Local |
+|---|---|
+| Banco do programa | `Programa Argos/base de dados/argos.db` |
+| Contabilizações (somente leitura) | `Programa Hermes/base de dados/hermes.db` |
+| Guias e comprovantes | `GRs PRJ/` |
+| Log geral | `logs/Programa SEI/` |
+
+**Notificação de erros** (opcional): copie `config.example.json` para `config.json` e preencha as credenciais do Microsoft Graph, os destinatários e o webhook do Teams. Sem o arquivo, o programa funciona normalmente, só não notifica.
 
 ---
 
@@ -247,7 +265,10 @@ Clique em **ANALISAR PROCESSOS**. O programa irá:
 > ⚠️ Esta etapa **não conclui** os processos no SEI. Ela apenas coleta os dados necessários.
 
 ### Passo 4 — Responder Processos (Etapa 2)
-Clique em **RESPONDER PROCESSOS**. O programa reaproveita o login do SEI já feito e, para cada processo com dados coletados, anexa os documentos (comprovante de resgate, Comprovante DJO quando aplicável, e Guia de Recolhimento), inclui o despacho padrão e troca o marcador para concluído.
+Clique em **RESPONDER PROCESSOS**. O programa reaproveita o login do SEI já feito e, para cada processo com dados coletados, anexa os documentos (comprovante de resgate, Comprovante DJO quando aplicável, e Guia de Recolhimento), inclui o despacho padrão, coloca o processo no bloco de assinatura e troca o marcador para concluído.
+
+### Passo 5 — Ver Pendências
+Clique em **VER PENDÊNCIAS** para listar o que ainda precisa de ação (veja [Pendências](#-pendências)).
 
 ---
 
@@ -290,9 +311,9 @@ A tabela vive no `argos.db`, o banco próprio do programa, definido em `CAMINHO_
 - registrado na outra modalidade como `ignorado`: o fluxo atual assume o processo (o marcador foi corrigido);
 - registrado na outra modalidade com outro status: o fluxo pula o processo e avisa no log para conferir o marcador.
 
-No modo DEBUG, marque `status = 'debug'` no registro com a modalidade certa.
+No modo DEBUG, marque `status = 'debug'` no registro com a modalidade certa: enquanto houver registro assim, o módulo processa só esses.
 
-As tabelas antigas do `hermes.db` (`processos_credito_conta` / `processos_deposito_judicial`) não são mais usadas. Para trazer os registros delas, rode `migrar_tabela_processos.py` com o Programa Argos fechado e a tabela `processos` do `argos.db` ainda vazia: sem `--aplicar` ele só mostra o que faria; com `--aplicar` copia os registros para o `argos.db`, sem alterar o `hermes.db`. Duplicados ativos nas duas tabelas precisam de uma decisão registrada em `DECISOES`, no próprio script.
+Um processo em `revisar_despacho` fica fora das duas etapas. Depois de revisar o despacho no SEI, conclua-o manualmente ou volte o status para `dados_coletados`.
 
 O checkpoint permite retomar de onde parou caso o programa seja interrompido entre as etapas — inclusive entre as sub-fases da Etapa 1.
 
@@ -313,7 +334,7 @@ O subprocesso de automação devolve um código de saída ao final de cada etapa
 | Código | Significado |
 |---|---|
 | `0` | Sucesso total |
-| `1` | Sucesso parcial (erro em algum processo ou login do SIAFE cancelado) |
+| `1` | Sucesso parcial (erro em algum processo, login do SIAFE cancelado, código de autenticação não informado ou SIAFE indisponível) |
 | `2` | Falha de login no SEI |
 | `3` | Falha de login no SIAFE |
 | `4` | Navegador ou sessão perdida |

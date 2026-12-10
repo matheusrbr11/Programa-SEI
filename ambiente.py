@@ -1,6 +1,6 @@
-"""Ambiente do Programa SEI (Produção/Homologação) e os caminhos que dependem dele.
+"""Ambiente do Programa Argos (Produção/Homologação) e os caminhos que dependem dele.
 
-Lido pela interface (main.py) e pelo analise_comum.
+Lido pela interface (main.py) e pelo pacote argos.
 """
 
 from pathlib import Path
@@ -10,9 +10,9 @@ VERSAO_SEI = 1
 HOMOLOGACAO = VERSAO_SEI == 3
 NOME_AMBIENTE = "Homologação" if HOMOLOGACAO else "Produção"
 
-# SIAFE-Rio 2 acompanha o ambiente do SEI; o SIAFE-Rio 1 (GRs de 2016 a 2023)
-# não tem homologação, então segue na versão 4 (só consulta e download de GR).
-VERSAO_SIAFE_RIO_2 = 1 if HOMOLOGACAO else 1
+# O SIAFE é o de produção nos dois ambientes (só consulta e download de GR):
+# SIAFE-Rio 2 = versão 1; SIAFE-Rio 1 (GRs de 2016 a 2023) = versão 4.
+VERSAO_SIAFE_RIO_2 = 1
 VERSAO_SIAFE_RIO_1 = 4
 
 # ---------------------------------------------------------------------------
@@ -20,7 +20,7 @@ VERSAO_SIAFE_RIO_1 = 4
 # ---------------------------------------------------------------------------
 PROJECT_BASE_PATH = Path(__file__).resolve().parent
 
-# Na produção o programa roda de "Programas da SUPCONC/Programa SEI" (ver exe.py), e as
+# Na produção o programa roda de "Programas da SUPCONC/Programa Argos" (ver exe.py), e as
 # pastas compartilhadas (logs, GRs PRJ, Programa Hermes) ficam ao lado dele.
 PASTA_SUPCONC = PROJECT_BASE_PATH.parent
 

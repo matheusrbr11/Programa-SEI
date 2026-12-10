@@ -7,7 +7,7 @@ base = Path(__file__).resolve().parent
 if str(base) not in sys.path:
     sys.path.insert(0, str(base))
 
-from analise_comum.main import executar_modalidade
+from argos.main import executar_modalidade
 
 if __name__ == "__main__":
     executar_modalidade("cc")

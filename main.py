@@ -15,8 +15,8 @@ import os
 from eop_ui import AppConfig, BaseApp
 from jupiter import configurar_log, Siafe, GraphAPI
 from ambiente import PASTA_LOG_GERAL, VERSAO_SIAFE_RIO_1
-from analise_comum.pendencias import PREFIXO_PENDENCIAS, linhas_pendencias
-from analise_comum.repositorio import Repositorio
+from argos.pendencias import PREFIXO_PENDENCIAS, linhas_pendencias
+from argos.repositorio import Repositorio
 
 logger = logging.getLogger("jupiter.SEI")
 
@@ -503,11 +503,11 @@ class SeiApp(BaseApp):
 
         except (NoSuchElementException, SessionNotCreatedException, InvalidSessionIdException):
             if not self.stop_event:
-                logger.error(f"Erro de Navegador", exc_info=True)
+                logger.error("Erro de Navegador", exc_info=True)
 
         except Exception:
             if not self.stop_event:
-                logger.error(f"Erro inesperado", exc_info=True)
+                logger.error("Erro inesperado", exc_info=True)
 
         finally:
             if process and process.stdin:
